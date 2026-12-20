@@ -1,0 +1,12 @@
+
+PATCHCORE EVALUATION RESULTS
+
+Pixel AUROC: 0.9777
+Image AUROC: 1.0000
+Precision:   0.5149
+Recall:      0.8777
+F1-score:    0.6490
+
+Threshold: 2.686990
+Threshold calibration: 99th percentile
+of normal test/good anomaly scores (exploratory).
