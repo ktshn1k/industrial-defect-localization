@@ -1,12 +1,11 @@
 
 import hashlib
-
-import streamlit as st
 import pandas as pd
+import streamlit as st
 import cv2
 
 from PIL import Image
-
+from pathlib import Path
 from src.inference import load_patchcore, detect_defects
 from src.visualization import create_defect_overlay
 from src.feedback import save_feedback, FEEDBACK_FILE
@@ -61,10 +60,11 @@ st.write(
     "using defect-free training images."
 )
 
-inspection, ground_truth, history = st.tabs([
+inspection, ground_truth, history, tab4 = st.tabs([
     "AI Inspection",
     "Ground Truth Visualization",
-    "Review History"
+    "Review History",
+    "Model Comparison"
 ])
 
 
@@ -343,3 +343,123 @@ with history:
             "No reviews recorded yet. "
             "Analyze an image and submit a human review."
         )
+
+ 
+with tab4:
+
+    st.header("Model Comparison")
+
+    st.caption(
+        "Evaluation of three anomaly detection models "
+        "on the MVTec AD Bottle dataset."
+    )
+
+    results_dir = Path("outputs")
+    comparison_file = results_dir / "model_comparison.csv"
+
+    if comparison_file.exists():
+
+        comparison = pd.read_csv(comparison_file)
+
+        best_model = comparison.loc[
+            comparison["pixel_auroc"].idxmax()
+        ]
+
+        col1, col2, col3, col4 = st.columns(4)
+
+        col1.metric("Best Model", best_model["model"])
+        col2.metric(
+            "Image AUROC",
+            f"{best_model['image_auroc']:.2%}"
+        )
+        col3.metric(
+            "Pixel AUROC",
+            f"{best_model['pixel_auroc']:.2%}"
+        )
+        col4.metric("Test Images", 83)
+
+        st.divider()
+
+        st.subheader("Evaluation Results")
+
+        display_results = comparison.copy()
+
+        display_results["image_auroc"] = (
+            display_results["image_auroc"]
+            .map(lambda value: f"{value:.2%}")
+        )
+
+        display_results["pixel_auroc"] = (
+            display_results["pixel_auroc"]
+            .map(lambda value: f"{value:.2%}")
+        )
+
+        display_results.columns = [
+            "Model",
+            "Image AUROC",
+            "Pixel AUROC"
+        ]
+
+        st.dataframe(
+            display_results,
+            hide_index=True,
+            width="stretch"
+        )
+
+        st.download_button(
+            "Download Evaluation Results",
+            data=comparison_file.read_bytes(),
+            file_name="model_comparison.csv",
+            mime="text/csv"
+        )
+
+        st.divider()
+
+        st.subheader("Model Performance")
+
+        comparison_image = results_dir / "model_comparison.png"
+
+        if comparison_image.exists():
+            st.image(str(comparison_image))
+
+        st.subheader("ROC Curve Comparison")
+
+        roc_image = results_dir / "all_models_roc.png"
+
+        if roc_image.exists():
+            st.image(str(roc_image))
+
+        st.subheader("Training and Validation Loss")
+
+        training_image = results_dir / "training_curves.png"
+
+        if training_image.exists():
+            st.image(str(training_image))
+
+        st.caption(
+            "PatchCore does not require conventional "
+            "epoch-based neural network training."
+        )
+
+        st.divider()
+
+        st.subheader("Research Findings")
+
+        st.success(
+            f"{best_model['model']} achieved the highest "
+            "pixel-level AUROC among the evaluated models "
+            "and was selected for the inspection interface."
+        )
+
+        st.warning(
+            "AUROC is not equivalent to classification accuracy. "
+            "The classification threshold requires independent validation."
+        )
+
+    else:
+
+        st.warning(
+            "Evaluation results are not available. "
+            "Run the model comparison script first."
+        )
+       

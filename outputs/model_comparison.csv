@@ -1,0 +1,4 @@
+model,image_auroc,pixel_auroc
+CNN Autoencoder,0.7007936507936507,0.5584390070260302
+ResNet18 Autoencoder,0.9365079365079365,0.6321319738231823
+PatchCore,1.0,0.9766

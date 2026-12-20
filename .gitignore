@@ -247,3 +247,8 @@ models/*.onnx
 # Operating system files
 .DS_Store
 Thumbs.db
+.venv/
+data/
+__pycache__/
+models/*.pt
+models/*.pth
