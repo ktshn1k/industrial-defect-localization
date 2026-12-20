@@ -27,7 +27,7 @@ def load_patchcore():
     saved_data = torch.load(
         MEMORY_PATH,
         map_location="cpu",
-        weights_only=False
+        weights_only=True
     )
 
     memory_bank = saved_data["memory_bank"].float().to(device)
@@ -44,7 +44,10 @@ def load_patchcore():
     return model, memory_bank, transform, device
 
 
-def detect_defects(image, model, memory_bank, transform, device):
+def detect_defects(
+    image, model, memory_bank, transform, device,
+    return_raw=False
+):
 
     # Convert uploaded image to RGB
     if not isinstance(image, Image.Image):
@@ -107,11 +110,20 @@ def detect_defects(image, model, memory_bank, transform, device):
         0
     )
 
-    # Higher score means more anomalous.
+       # Higher score means more anomalous.
     anomaly_score = float(np.mean(
         np.sort(anomaly_map.flatten())[-max(
             1, int(0.01 * anomaly_map.size)
         ):]
     ))
+
+    if return_raw:
+        return (
+            original_array,
+            heatmap,
+            overlay,
+            anomaly_score,
+            anomaly_map
+        )
 
     return original_array, heatmap, overlay, anomaly_score

@@ -1,0 +1,3 @@
+Images evaluated: 83
+Pixels evaluated: 5439488
+Pixel AUROC: 0.9766
