@@ -1,21 +1,28 @@
 
+import hashlib
+
 import streamlit as st
+import pandas as pd
 import cv2
 
 from PIL import Image
+
 from src.inference import load_patchcore, detect_defects
 from src.visualization import create_defect_overlay
+from src.feedback import save_feedback, FEEDBACK_FILE
 
 
-# Page configuration
+# Application configuration
 st.set_page_config(
     page_title="Industrial Defect Detection",
     page_icon="🔍",
     layout="wide"
 )
 
+# Exploratory threshold - not yet validated
+THRESHOLD = 2.686990
 
-# Cache the loaded model
+
 @st.cache_resource
 def initialize_model():
     return load_patchcore()
@@ -30,29 +37,38 @@ st.sidebar.write("Framework: PyTorch")
 st.sidebar.divider()
 
 st.sidebar.header("Dataset Information")
-st.sidebar.write("Dataset: MVTec AD")
-st.sidebar.write("Category: Bottle")
+st.sidebar.write("MVTec AD - Bottle")
 st.sidebar.write("Training images: 209")
 st.sidebar.write("Test images: 83")
-st.sidebar.write("Ground truth masks: 63")
+
+st.sidebar.divider()
+
+st.sidebar.header("Evaluation Results")
+st.sidebar.metric("Image AUROC", "100%")
+st.sidebar.metric("Pixel AUROC", "97.66%")
+
+st.sidebar.warning(
+    "Classification threshold is exploratory."
+)
 
 
 # Main page
 st.title("Industrial Defect Detection")
-st.caption("Pattern Recognition — Project #8")
+st.caption("Pattern Recognition - Project #8")
 
 st.write(
     "Manufacturing defect detection and localization "
     "using defect-free training images."
 )
 
-inspection, ground_truth = st.tabs([
+inspection, ground_truth, history = st.tabs([
     "AI Inspection",
-    "Ground Truth Visualization"
+    "Ground Truth Visualization",
+    "Review History"
 ])
 
 
-# Automatic defect detection
+# TAB 1 - AI Inspection
 with inspection:
 
     uploaded_file = st.file_uploader(
@@ -61,9 +77,25 @@ with inspection:
         key="inspection_image"
     )
 
-    if uploaded_file is not None:
+    if uploaded_file is None:
+        st.session_state.pop("analysis", None)
+        st.info("Upload an image to begin.")
+
+    else:
+
+        # Generate unique image identifier
+        image_id = hashlib.sha256(
+            uploaded_file.getvalue()
+        ).hexdigest()
 
         image = Image.open(uploaded_file).convert("RGB")
+
+        # Remove previous results if the image changes
+        previous = st.session_state.get("analysis")
+
+        if previous is not None:
+            if previous["image_id"] != image_id:
+                st.session_state.pop("analysis", None)
 
         st.image(
             image,
@@ -71,6 +103,7 @@ with inspection:
             width=300
         )
 
+        # Run AI analysis
         if st.button("Analyze Image", type="primary"):
 
             with st.spinner("Analyzing bottle..."):
@@ -89,39 +122,133 @@ with inspection:
                     )
                 )
 
+                # Preserve the result in session state
+                st.session_state["analysis"] = {
+                    "image_id": image_id,
+                    "filename": uploaded_file.name,
+                    "original": original,
+                    "heatmap": heatmap,
+                    "overlay": overlay,
+                    "score": float(score)
+                }
+
+        # Display saved analysis
+        result = st.session_state.get("analysis")
+
+        if result is not None:
+
+            score = result["score"]
+
+            prediction = (
+                "Defective"
+                if score >= THRESHOLD
+                else "Good"
+            )
+
             st.success("Analysis completed.")
 
-            st.metric("Anomaly Score", f"{score:.4f}")
-            st.caption("Higher scores indicate stronger anomalies.")
+            col1, col2 = st.columns(2)
 
-            # Convert grayscale heatmap into colors
+            col1.metric("Anomaly Score", f"{score:.4f}")
+            col2.metric("Exploratory Threshold", THRESHOLD)
+
+            if prediction == "Defective":
+                st.error("Preliminary prediction: DEFECTIVE")
+            else:
+                st.success("Preliminary prediction: GOOD")
+
+            st.caption(
+                "The classification threshold is experimental "
+                "and has not been independently validated."
+            )
+
             colored_heatmap = cv2.applyColorMap(
-                heatmap, cv2.COLORMAP_JET
+                result["heatmap"],
+                cv2.COLORMAP_JET
             )
 
             colored_heatmap = cv2.cvtColor(
-                colored_heatmap, cv2.COLOR_BGR2RGB
+                colored_heatmap,
+                cv2.COLOR_BGR2RGB
             )
 
             col1, col2, col3 = st.columns(3)
 
-            with col1:
-                st.image(original, caption="Original Image")
+            col1.image(
+                result["original"],
+                caption="Original Image"
+            )
 
-            with col2:
-                st.image(
-                    colored_heatmap,
-                    caption="Anomaly Heatmap"
+            col2.image(
+                colored_heatmap,
+                caption="Anomaly Heatmap"
+            )
+
+            col3.image(
+                result["overlay"],
+                caption="Defect Localization"
+            )
+
+            # Human feedback
+            st.divider()
+            st.subheader("Human Review")
+
+            with st.form(key=f"review_{image_id}"):
+
+                actual_condition = st.selectbox(
+                    "Actual bottle condition",
+                    [
+                        "Select condition",
+                        "Good",
+                        "Broken Large",
+                        "Broken Small",
+                        "Contamination",
+                        "Other Defect"
+                    ]
                 )
 
-            with col3:
-                st.image(
-                    overlay,
-                    caption="Defect Localization"
+                explanation = st.text_area(
+                    "Explain your decision",
+                    placeholder=(
+                        "Describe the defect or explain "
+                        "why the model was incorrect."
+                    )
                 )
 
+                submitted = st.form_submit_button(
+                    "Save Human Review"
+                )
 
-# Ground truth visualization
+                if submitted:
+
+                    if actual_condition == "Select condition":
+
+                        st.warning(
+                            "Please select the actual condition."
+                        )
+
+                    else:
+
+                        record = save_feedback(
+                            uploaded_file.name,
+                            image_id,
+                            score,
+                            THRESHOLD,
+                            actual_condition,
+                            explanation
+                        )
+
+                        if record["correct"]:
+                            st.success(
+                                "Review saved. Correct AI prediction."
+                            )
+                        else:
+                            st.warning(
+                                "Review saved. Incorrect AI prediction."
+                            )
+
+
+# TAB 2 - Ground Truth Visualization
 with ground_truth:
 
     st.info("Reference masks from the dataset, not AI predictions.")
@@ -144,9 +271,15 @@ with ground_truth:
         mask = Image.open(reference_mask).convert("L")
 
         if image.size != mask.size:
+
             st.error("Image and mask dimensions must match.")
 
+        elif not set(mask.getdata()).issubset({0, 255}):
+
+            st.error("Please upload a binary black-and-white mask.")
+
         else:
+
             alpha = st.slider(
                 "Overlay opacity",
                 0.0, 1.0, 0.5
@@ -161,3 +294,52 @@ with ground_truth:
             col1.image(image, caption="Original Image")
             col2.image(mask, caption="Ground Truth Mask")
             col3.image(overlay, caption="Defect Overlay")
+
+
+# TAB 3 - Review History
+with history:
+
+    st.subheader("Human Review History")
+
+    if FEEDBACK_FILE.exists():
+
+        df = pd.read_csv(
+            FEEDBACK_FILE,
+            keep_default_na=False
+        )
+
+        correct_reviews = (
+            df["correct"]
+            .astype(str)
+            .str.lower()
+            .eq("true")
+        )
+
+        total = len(df)
+        correct_count = int(correct_reviews.sum())
+        incorrect_count = total - correct_count
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric("Total Reviews", total)
+        col2.metric("Correct Predictions", correct_count)
+        col3.metric("Incorrect Predictions", incorrect_count)
+
+        st.dataframe(
+            df.drop(columns=["image_id"]),
+            hide_index=True
+        )
+
+        st.download_button(
+            label="Download Feedback CSV",
+            data=FEEDBACK_FILE.read_bytes(),
+            file_name="human_feedback.csv",
+            mime="text/csv"
+        )
+
+    else:
+
+        st.info(
+            "No reviews recorded yet. "
+            "Analyze an image and submit a human review."
+        )
