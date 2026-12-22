@@ -1,0 +1,9 @@
+{
+    "memory_bank": "models/patchcore_memory_bank_final.pt",
+    "memory_sha256": "8e7cf3bef7cfcd2a37cd6ed29aa994c76d05a13f242d6131b04139fccc91f27d",
+    "validation_images": 42,
+    "image_percentile": 95,
+    "pixel_percentile": 99,
+    "image_threshold": 3.425605380535125,
+    "pixel_threshold": 2.6678273677825928
+}

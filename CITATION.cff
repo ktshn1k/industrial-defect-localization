@@ -1,0 +1,28 @@
+
+cff-version: 1.2.0
+message: "Please cite this software if you use it in your research."
+
+title: "Localizing Manufacturing Defects Using Only Defect-Free Training Images"
+
+type: software
+
+authors:
+  - family-names: "Danyuk"
+    given-names: "Vitaliy"
+    affiliation: "University of Europe for Applied Sciences"
+
+  - family-names: "Nasari"
+    given-names: "Hari Sudheer"
+    affiliation: "University of Europe for Applied Sciences"
+
+repository-code: "https://github.com/ktshn1k/industrial-defect-localization"
+
+keywords:
+  - Pattern Recognition
+  - Computer Vision
+  - Industrial Defect Detection
+  - Anomaly Detection
+  - CNN
+  - ResNet18
+  - PatchCore
+  - Human-in-the-Loop

@@ -3,6 +3,7 @@ import hashlib
 import pandas as pd
 import streamlit as st
 import cv2
+import json
 
 from PIL import Image
 from pathlib import Path
@@ -18,8 +19,18 @@ st.set_page_config(
     layout="wide"
 )
 
-# Exploratory threshold - not yet validated
-THRESHOLD = 2.686990
+# Thresholds calibrated on held-out normal images
+THRESHOLDS_FILE = Path("outputs/patchcore_thresholds.json")
+
+if not THRESHOLDS_FILE.exists():
+    st.error("Calibration results not found. Run src.calibrate_patchcore first.")
+    st.stop()
+
+with open(THRESHOLDS_FILE, "r", encoding="utf-8") as file:
+    calibration = json.load(file)
+
+THRESHOLD = float(calibration["image_threshold"])
+PIXEL_THRESHOLD = float(calibration["pixel_threshold"])
 
 
 @st.cache_resource
@@ -37,17 +48,46 @@ st.sidebar.divider()
 
 st.sidebar.header("Dataset Information")
 st.sidebar.write("MVTec AD - Bottle")
-st.sidebar.write("Training images: 209")
+st.sidebar.write("Normal image pool: 209")
+st.sidebar.write("Training images: 167")
+st.sidebar.write("Validation images: 42")
 st.sidebar.write("Test images: 83")
 
 st.sidebar.divider()
 
 st.sidebar.header("Evaluation Results")
-st.sidebar.metric("Image AUROC", "100%")
-st.sidebar.metric("Pixel AUROC", "97.66%")
+comparison = pd.read_csv("outputs/model_comparison.csv")
+
+patchcore_metrics = comparison.loc[
+    comparison["model"] == "PatchCore"
+].iloc[0]
+
+classification_metrics = pd.read_csv(
+    "outputs/patchcore_classification_metrics.csv"
+).iloc[0]
+
+st.sidebar.metric(
+    "Image AUROC",
+    f'{patchcore_metrics["image_auroc"]:.2%}'
+)
+
+st.sidebar.metric(
+    "Pixel AUROC",
+    f'{patchcore_metrics["pixel_auroc"]:.2%}'
+)
+
+st.sidebar.metric(
+    "Classification Accuracy",
+    f'{classification_metrics["accuracy"]:.2%}'
+)
+
+st.sidebar.metric(
+    "Image F1-score",
+    f'{classification_metrics["f1_score"]:.2%}'
+)
 
 st.sidebar.warning(
-    "Classification threshold is exploratory."
+    "Threshold calibrated on 42 held-out normal images."
 )
 
 
@@ -141,7 +181,7 @@ with inspection:
 
             prediction = (
                 "Defective"
-                if score >= THRESHOLD
+                if score > THRESHOLD
                 else "Good"
             )
 
@@ -150,7 +190,7 @@ with inspection:
             col1, col2 = st.columns(2)
 
             col1.metric("Anomaly Score", f"{score:.4f}")
-            col2.metric("Exploratory Threshold", THRESHOLD)
+            col2.metric("Calibrated Threshold", f"{THRESHOLD:.6f}")
 
             if prediction == "Defective":
                 st.error("Preliminary prediction: DEFECTIVE")
@@ -158,9 +198,9 @@ with inspection:
                 st.success("Preliminary prediction: GOOD")
 
             st.caption(
-                "The classification threshold is experimental "
-                "and has not been independently validated."
-            )
+            "The classification threshold was calibrated on "
+            "42 held-out defect-free validation images."
+)
 
             colored_heatmap = cv2.applyColorMap(
                 result["heatmap"],
@@ -453,7 +493,8 @@ with tab4:
 
         st.warning(
             "AUROC is not equivalent to classification accuracy. "
-            "The classification threshold requires independent validation."
+            "The classification threshold was calibrated on held-out normal images. "
+            "External industrial validation is still required."
         )
 
     else:

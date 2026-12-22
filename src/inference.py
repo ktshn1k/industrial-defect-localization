@@ -10,7 +10,7 @@ from .patchcore_model import PatchCoreModel
 
 
 IMAGE_SIZE = 256
-MEMORY_PATH = "models/patchcore_memory_bank.pt"
+MEMORY_PATH = "models/patchcore_memory_bank_final.pt"
 
 
 def load_patchcore():
